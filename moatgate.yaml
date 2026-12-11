@@ -1,6 +1,6 @@
 schema: 1
 id: inkling2-mini
-version: 1.0.0
+version: 1.1.0
 display_name: "Inkling-2-Mini (DSpark)"
 summary: "26.4B looped MoE (3.4B active, bsfp4 experts, up to 1M context) on 1, 2 or 4 Tenstorrent p150a"
 modality: chat
