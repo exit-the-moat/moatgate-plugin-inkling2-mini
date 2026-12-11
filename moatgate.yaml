@@ -1,0 +1,86 @@
+schema: 1
+id: inkling2-mini
+version: 1.0.0
+display_name: "Inkling-2-Mini (DSpark)"
+summary: "26.4B looped MoE (3.4B active, bsfp4 experts, up to 1M context) on 1, 2 or 4 Tenstorrent p150a"
+modality: chat
+api: [POST /v1/chat/completions, POST /v1/messages]
+model_names: [inkling2-mini]
+tool_parser: qwen3
+vision: false
+runtime:
+  tt_metal: runtime:tt-metal-70222e90-drama3
+  entry: [python, -u, -m, adapter.server]
+  fake_entry: [python, -m, adapter.fake_runner]
+  close_marker: "inkling2-mini: mesh closed|clean close done|MOATGATE_CLOSED"
+  ready_marker: "READY"
+  open_failure:
+    - "Timed out while waiting for active ethernet core"
+  phases:
+    - {match: "cache_build|converting|bsfp4", phase: cache_build}
+    - {match: "(?i)warm", phase: warmup}
+topologies:
+  - name: 1card
+    cards: 1
+    env: {INK_SETUP: one, INK_KV_BF8: "1"}
+    card_dram_gb: unmeasured
+    host_ram_gb: unmeasured
+    cpu_threads: unmeasured
+    max_concurrency: 8
+    queue_depth: 16
+    context: 262144
+    reset_after_stop: unclean
+  - name: 2card
+    cards: 2
+    links: required
+    mesh: [1, 2]
+    env: {INK_SETUP: ep2, INK_KV_BF8: "1"}
+    card_dram_gb: unmeasured
+    host_ram_gb: unmeasured
+    cpu_threads: unmeasured
+    max_concurrency: 8
+    queue_depth: 16
+    context: 786432
+    reset_after_stop: unclean
+  - name: 4card
+    cards: 4
+    links: required
+    mesh: [1, 4]
+    env: {INK_SETUP: ep4, INK_KV_BF8: "1"}
+    card_dram_gb: unmeasured
+    host_ram_gb: unmeasured
+    cpu_threads: unmeasured
+    max_concurrency: 8
+    queue_depth: 16
+    context: 1048576
+    reset_after_stop: unclean
+models:
+  - {repo: thinkingmachines/Inkling-2-Mini, revision: main, local_name: inkling-2-mini,
+     size_gb: 20.1, licence: Apache-2.0}
+licence:
+  spdx: Apache-2.0
+  osi: true
+  summary: "Apache-2.0: Thinking Machines Lab Inkling-2-Mini."
+  restrictions: []
+sampling: {temperature: [0, 0]}
+fake: true
+requires:
+  plugin_api: 1
+  moatgate: ">=0.1, <0.5"
+  runtime: runtime:tt-metal-70222e90-drama3
+  firmware: ">=19.15.0"
+  tt_kmd: ">=2.11.0"
+  arch: blackhole
+  boards: [p150a]
+build:
+  kind: runtime
+  steps:
+    - "Build tt-metal 70222e90 + the Episode 0 patch in the builder (shared with drama3)"
+permissions:
+  network_at_runtime: false
+  host_ram_gb: unmeasured
+  writes: [cache]
+facts:
+  - {fact: "DSpark speculative decode: 90.7 / 98.8 / 118.0 tok/s (1 / 2 / 4 cards)", source: "inkling2-mini-p150x1-4 README, 27 Nov 2026"}
+  - {fact: "8 streams total: 187.2 / 214.0 / 255.2 tok/s; 8k prefill 1,773 / 2,401 / 2,626 tok/s", source: "inkling2-mini-p150x1-4 README, 27 Nov 2026"}
+  - {fact: "Context 262k (1c) / 786k (2c) / 1,048,576 (4c, 20/20 needles)", source: "inkling2-mini-p150x1-4 README, 28 Nov 2026"}
