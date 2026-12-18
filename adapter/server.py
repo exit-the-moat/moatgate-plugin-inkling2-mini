@@ -26,6 +26,7 @@ def main() -> None:
         script_candidates=[
             PLUGIN_DIR / "serve.sh",
             PLUGIN_DIR / "adapter" / "dspark_server.py",
+            Path("/opt/ink2/serve.sh"),
             Path("/opt/inkling2/serve.sh"),
         ],
         health_paths=("/health", "/v1/models"),

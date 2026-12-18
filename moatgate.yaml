@@ -1,6 +1,6 @@
 schema: 1
 id: inkling2-mini
-version: 1.1.0
+version: 1.1.1
 display_name: "Inkling-2-Mini (DSpark)"
 summary: "26.4B looped MoE (3.4B active, bsfp4 experts, up to 1M context) on 1, 2 or 4 Tenstorrent p150a"
 modality: chat
@@ -16,6 +16,8 @@ runtime:
   ready_marker: "READY"
   open_failure:
     - "Timed out while waiting for active ethernet core"
+    - "wait_for_fabric_router_sync"
+    - "(?i)fabric\\s+router\\s+sync"
   phases:
     - {match: "cache_build|converting|bsfp4", phase: cache_build}
     - {match: "(?i)warm", phase: warmup}
