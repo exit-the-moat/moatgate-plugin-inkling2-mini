@@ -23,10 +23,11 @@ if [[ -n "${MOATGATE_MODEL_PATHS:-}" ]]; then
 fi
 if [[ -z "$MODEL_DIR" ]]; then
   for cand in \
+    "${MOATGATE_WEIGHTS_DIR:-}" \
+    "${INKLING2_MODEL_DIR:-}" \
     "${MOATGATE_MODELS_DIR:-/data/models/hf}/ByteDance-Seed/Inkling-2-Mini@main" \
-    "/mnt/nvme/ink2/model" \
-    "/opt/ink2/model"; do
-    [[ -d "$cand" ]] && { MODEL_DIR="$cand"; break; }
+    "${INK_ROOT}/model"; do
+    [[ -n "$cand" && -d "$cand" ]] && { MODEL_DIR="$cand"; break; }
   done
 fi
 if [[ -z "$MODEL_DIR" || ! -d "$MODEL_DIR" ]]; then
@@ -47,22 +48,43 @@ if [[ -z "$SERVER_PY" ]]; then
 fi
 
 CHILD_PID=""
+CHILD_RC=1
+STOP_SIGNALLED=0
 CLEANED=0
+on_signal() {
+  STOP_SIGNALLED=1
+  cleanup 0
+  exit "$CHILD_RC"
+}
 cleanup() {
+  local exit_rc="${1:-$?}"
   if [[ "$CLEANED" -eq 1 ]]; then return; fi
   CLEANED=1
   trap - TERM INT EXIT
-  if [[ -n "$CHILD_PID" ]] && kill -0 "$CHILD_PID" 2>/dev/null; then
-    kill -TERM "$CHILD_PID" 2>/dev/null || true
-    wait "$CHILD_PID" 2>/dev/null || true
+  local clean=0
+  if [[ "$STOP_SIGNALLED" -eq 1 ]]; then
+    if [[ -n "$CHILD_PID" ]] && kill -0 "$CHILD_PID" 2>/dev/null; then
+      kill -TERM "$CHILD_PID" 2>/dev/null || true
+      CHILD_RC=0
+      wait "$CHILD_PID" 2>/dev/null || CHILD_RC=$?
+      if [[ "$CHILD_RC" -eq 0 ]]; then
+        clean=1
+      fi
+    elif [[ "$CHILD_RC" -eq 0 ]]; then
+      clean=1
+    fi
+  elif [[ "$exit_rc" -eq 0 && "$CHILD_RC" -eq 0 ]]; then
+    clean=1
   fi
-  echo "MOATGATE_CLOSED"
+  if [[ "$clean" -eq 1 ]]; then
+    echo "MOATGATE_CLOSED"
+  fi
 }
-trap cleanup TERM INT EXIT
+trap on_signal TERM INT
+trap 'cleanup $?' EXIT
 
-TT_HOME="${TT_METAL_HOME:-/opt/ep0/tt-metal}"
-[[ -d "$TT_HOME" ]] || TT_HOME="/home/container_app_user/tt-metal"
-CACHE_DIR="${MOATGATE_CACHE_DIR:-/mnt/nvme/ink2/cache}"
+TT_HOME="${TT_METAL_HOME:-/home/container_app_user/tt-metal}"
+CACHE_DIR="${MOATGATE_CACHE_DIR:-${INKLING2_CACHE_DIR:-/data/cache/inkling2-mini}}"
 mkdir -p "$CACHE_DIR"
 
 if [[ "$IN_CONTAINER" -eq 1 ]]; then
@@ -85,9 +107,10 @@ if [[ "$IN_CONTAINER" -eq 1 ]]; then
   export PYTHONPATH="${TT_HOME}:${TT_HOME}/ttnn:${INK_ROOT}"
   python3 -u "$SERVER_PY" &
   CHILD_PID=$!
-  wait "$CHILD_PID"
+  CHILD_RC=0
+  wait "$CHILD_PID" || CHILD_RC=$?
   CHILD_PID=""
-  exit 0
+  exit "$CHILD_RC"
 fi
 
 IMG="ghcr.io/tenstorrent/tt-inference-server/vllm-tt-metal-src-release-ubuntu-22.04-amd64:0.20.0-de59f8a-03fa3af"
@@ -104,5 +127,7 @@ podman run --rm --name "moatgate-ink2-${PORT}" --network=host \
   --user root --entrypoint bash "$IMG" -c \
   "unset LD_LIBRARY_PATH; source /home/container_app_user/tt-metal/python_env/bin/activate; exec python3 -u ${SERVER_PY}" &
 CHILD_PID=$!
-wait "$CHILD_PID"
+CHILD_RC=0
+wait "$CHILD_PID" || CHILD_RC=$?
 CHILD_PID=""
+exit "$CHILD_RC"
