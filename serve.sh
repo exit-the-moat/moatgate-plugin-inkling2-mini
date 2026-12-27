@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Container-aware launcher for Inkling-2-Mini (DSpark engine under /opt/ink2).
+# Container-aware launcher for Inkling-2-Mini (bundled DSpark engine under engine/).
 # Works inside the Moatgate TT container (skips nested podman & locks) and on host systemd.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,7 +12,7 @@ fi
 
 CARDS="${MOATGATE_CARDS:-${TT_VISIBLE_DEVICES:-0}}"
 PORT="${MOATGATE_BACKEND_PORT:-8095}"
-INK_ROOT="${INKLING2_ROOT:-/opt/ink2}"
+INK_ROOT="${INKLING2_ROOT:-${SCRIPT_DIR}/engine}"
 
 MODEL_DIR=""
 if [[ -n "${MOATGATE_MODEL_PATHS:-}" ]]; then
@@ -43,7 +43,7 @@ for cand in \
   [[ -f "$cand" ]] && { SERVER_PY="$cand"; break; }
 done
 if [[ -z "$SERVER_PY" ]]; then
-  echo "Inkling-2-Mini server script not found under ${INK_ROOT} (set MOATGATE_INKLING2_CMD or mount /opt/ink2)" >&2
+  echo "Inkling-2-Mini server script not found under ${INK_ROOT} (set INKLING2_ROOT or MOATGATE_INKLING2_CMD)" >&2
   exit 3
 fi
 
@@ -102,6 +102,8 @@ if [[ "$IN_CONTAINER" -eq 1 ]]; then
   export TT_METAL_CACHE="${CACHE_DIR}/jit"
   export TT_METAL_LOGS_PATH="${CACHE_DIR}/logs"
   export INK_MODEL_DIR="$MODEL_DIR"
+  export INK_MODEL="$MODEL_DIR"
+  export INK_KDIR="${INK_ROOT}/kernels"
   export SERVE_HOST="127.0.0.1"
   export SERVE_PORT="$PORT"
   export PYTHONPATH="${TT_HOME}:${TT_HOME}/ttnn:${INK_ROOT}"
@@ -122,6 +124,8 @@ podman run --rm --name "moatgate-ink2-${PORT}" --network=host \
   -v "${CACHE_DIR}:/out" \
   -e "TT_VISIBLE_DEVICES=${CARDS}" \
   -e "INK_MODEL_DIR=/models/ink2" \
+  -e "INK_MODEL=/models/ink2" \
+  -e "INK_KDIR=${INK_ROOT}/kernels" \
   -e "SERVE_HOST=127.0.0.1" \
   -e "SERVE_PORT=${PORT}" \
   --user root --entrypoint bash "$IMG" -c \

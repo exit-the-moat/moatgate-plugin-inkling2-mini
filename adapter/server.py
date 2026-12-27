@@ -25,9 +25,8 @@ def main() -> None:
         cmd_env_var="MOATGATE_INKLING2_CMD",
         script_candidates=[
             PLUGIN_DIR / "serve.sh",
+            PLUGIN_DIR / "engine" / "ink_serve.py",
             PLUGIN_DIR / "adapter" / "dspark_server.py",
-            Path("/opt/ink2/serve.sh"),
-            Path("/opt/inkling2/serve.sh"),
         ],
         health_paths=("/health", "/v1/models"),
         routes=("/v1/chat/completions", "/v1/completions", "/tokenize"),
